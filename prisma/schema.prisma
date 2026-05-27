@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Household {
+  id            String    @id
+  address       String?
+  unpaidBalance Decimal   @db.Decimal(10, 2)
+  monthlyFee    Decimal   @default(36) @db.Decimal(10, 2)
+  users         User[]
+  payments      Payment[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model User {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  password    String
+  role        Role      @default(USER)
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id])
+  payments    Payment[]
+  createdAt   DateTime  @default(now())
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  userId          String
+  householdId     String
+  amount          Decimal       @db.Decimal(10, 2)
+  stripeSessionId String        @unique
+  status          PaymentStatus @default(PENDING)
+  user            User          @relation(fields: [userId], references: [id])
+  household       Household     @relation(fields: [householdId], references: [id])
+  createdAt       DateTime      @default(now())
+}
+
+model ImportedHouseholdData {
+  id            String   @id @default(cuid())
+  householdId   String
+  ownerName     String
+  email         String
+  unpaidBalance Decimal  @db.Decimal(10, 2)
+  isMatched     Boolean  @default(false)
+  importedAt    DateTime @default(now())
+
+  @@unique([householdId, email])
+}
