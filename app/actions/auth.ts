@@ -1,6 +1,5 @@
 "use server";
 
-import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";

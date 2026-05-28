@@ -4,6 +4,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 enum Role {
@@ -18,14 +19,17 @@ enum PaymentStatus {
 }
 
 model Household {
-  id            String    @id
-  address       String?
-  unpaidBalance Decimal   @db.Decimal(10, 2)
-  monthlyFee    Decimal   @default(36) @db.Decimal(10, 2)
-  users         User[]
-  payments      Payment[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                   String    @id
+  address              String?
+  unpaidBalance        Decimal   @db.Decimal(10, 2)
+  monthlyFee           Decimal   @default(36) @db.Decimal(10, 2)
+  autoPayEnabled       Boolean   @default(false)
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  users                User[]
+  payments             Payment[]
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 model User {

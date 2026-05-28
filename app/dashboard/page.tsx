@@ -4,6 +4,7 @@ import { stripe } from "@/lib/stripe";
 import { PaymentStatus } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
+import { AutoPayCard } from "./autopay-card";
 import { PaymentForm } from "./payment-form";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,74 @@ async function reconcileRecentPendingPayments(userId: string, householdId: strin
   }
 }
 
+async function reconcileAutoPayStatus(householdId: string) {
+  const household = await prisma.household.findUnique({
+    where: { id: householdId },
+    select: {
+      id: true,
+      autoPayEnabled: true,
+      stripeCustomerId: true,
+      stripeSubscriptionId: true,
+    },
+  });
+
+  if (!household?.stripeCustomerId) {
+    return;
+  }
+
+  try {
+    let activeSubscriptionId: string | null = null;
+
+    if (household.stripeSubscriptionId) {
+      const subscription = await stripe.subscriptions.retrieve(
+        household.stripeSubscriptionId,
+      );
+
+      if (["active", "trialing", "past_due"].includes(subscription.status)) {
+        activeSubscriptionId = subscription.id;
+      }
+    }
+
+    if (!activeSubscriptionId) {
+      const subs = await stripe.subscriptions.list({
+        customer: household.stripeCustomerId,
+        status: "all",
+        limit: 10,
+      });
+
+      const active = subs.data.find((sub) =>
+        ["active", "trialing", "past_due"].includes(sub.status),
+      );
+
+      if (active) {
+        activeSubscriptionId = active.id;
+      }
+    }
+
+    if (activeSubscriptionId && !household.autoPayEnabled) {
+      await prisma.household.update({
+        where: { id: household.id },
+        data: {
+          autoPayEnabled: true,
+          stripeSubscriptionId: activeSubscriptionId,
+        },
+      });
+    }
+
+    if (!activeSubscriptionId && household.autoPayEnabled) {
+      await prisma.household.update({
+        where: { id: household.id },
+        data: {
+          autoPayEnabled: false,
+          stripeSubscriptionId: null,
+        },
+      });
+    }
+  } catch {
+    // Stripe 조회 실패 시 대시보드 렌더링은 계속 진행
+  }
+}
+
 function StatusBadge({ status }: { status: PaymentStatus }) {
   const styles: Record<PaymentStatus, string> = {
     PENDING: "bg-amber-100 text-amber-800",
@@ -68,7 +137,7 @@ function StatusBadge({ status }: { status: PaymentStatus }) {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ success?: string; canceled?: string }>;
+  searchParams: Promise<{ success?: string; canceled?: string; autopay?: string }>;
 }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
@@ -76,6 +145,7 @@ export default async function DashboardPage({
   }
 
   await reconcileRecentPendingPayments(session.user.id, session.user.householdId);
+  await reconcileAutoPayStatus(session.user.householdId);
 
   const params = await searchParams;
 
@@ -97,7 +167,9 @@ export default async function DashboardPage({
 
   const unpaidBalance = Number(household.unpaidBalance);
   const monthlyFee = Number(household.monthlyFee);
-  const rawMaxAmount = unpaidBalance + monthlyFee;
+  const rawMaxAmount = household.autoPayEnabled
+    ? unpaidBalance
+    : unpaidBalance + monthlyFee;
   const maxAmount = Math.max(0, rawMaxAmount);
   const minAmount = 0.5;
   const canPay = unpaidBalance > 0 && maxAmount >= minAmount;
@@ -124,6 +196,33 @@ export default async function DashboardPage({
           className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
         >
           결제가 취소되었습니다.
+        </div>
+      )}
+
+      {params.autopay === "enabled" && household.autoPayEnabled && (
+        <div
+          role="status"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800"
+        >
+          자동이체가 활성화되었습니다.
+        </div>
+      )}
+
+      {params.autopay === "enabled" && !household.autoPayEnabled && (
+        <div
+          role="status"
+          className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
+        >
+          자동이체 신청이 접수되었습니다. 상태 반영에 잠시 시간이 걸릴 수 있습니다.
+        </div>
+      )}
+
+      {params.autopay === "canceled" && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+        >
+          자동이체 신청이 취소되었습니다.
         </div>
       )}
 
@@ -157,7 +256,14 @@ export default async function DashboardPage({
         </dl>
       </div>
 
-      <PaymentForm minAmount={minAmount} maxAmount={maxAmount} canPay={canPay} />
+      <AutoPayCard isEnabled={household.autoPayEnabled} monthlyFee={monthlyFee} />
+
+      <PaymentForm
+        minAmount={minAmount}
+        maxAmount={maxAmount}
+        canPay={canPay}
+        isAutoPayEnabled={household.autoPayEnabled}
+      />
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">결제 내역</h2>

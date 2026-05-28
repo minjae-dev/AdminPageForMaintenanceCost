@@ -10,9 +10,15 @@ type PaymentFormProps = {
   minAmount: number;
   maxAmount: number;
   canPay: boolean;
+  isAutoPayEnabled: boolean;
 };
 
-export function PaymentForm({ minAmount, maxAmount, canPay }: PaymentFormProps) {
+export function PaymentForm({
+  minAmount,
+  maxAmount,
+  canPay,
+  isAutoPayEnabled,
+}: PaymentFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -56,9 +62,16 @@ export function PaymentForm({ minAmount, maxAmount, canPay }: PaymentFormProps) 
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <h2 className="mb-4 text-lg font-semibold text-slate-900">결제하기</h2>
       {canPay ? (
-        <p className="mb-4 text-sm text-slate-600">
-          결제 가능 범위: ${minAmount.toFixed(2)} ~ ${maxAmount.toFixed(2)}
-        </p>
+        <div className="mb-4 space-y-1">
+          <p className="text-sm text-slate-600">
+            결제 가능 범위: ${minAmount.toFixed(2)} ~ ${maxAmount.toFixed(2)}
+          </p>
+          {isAutoPayEnabled && (
+            <p className="text-xs text-indigo-700">
+              자동이체 활성화 상태에서는 수동 결제가 미납금에만 적용됩니다.
+            </p>
+          )}
+        </div>
       ) : (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           현재 관리비를 완납하셨습니다. 다음 청구 전까지 결제할 금액이 없습니다.
