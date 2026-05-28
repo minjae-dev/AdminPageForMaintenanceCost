@@ -1,9 +1,9 @@
 "use server";
 
+import { credentialsSignIn } from "@/lib/credentials-signin";
 import { prisma } from "@/lib/prisma";
 import { Prisma, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { credentialsSignIn } from "@/lib/credentials-signin";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
